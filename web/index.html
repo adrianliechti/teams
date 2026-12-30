@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Teams</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body data-layout="card" data-tone="neutral">
+  <header>
+    <div class="brand">
+      <img src="/mark.svg" alt="" width="25" height="25">
+      <strong>Teams</strong>
+      <button class="status" id="status" data-action="details" title="Connection details">Opening</button>
+    </div>
+    <div class="origin" id="origin" hidden>
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="5.5" y="10" width="13" height="10.5" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+      </svg>
+      <span id="host"></span>
+      <span id="managed" title="Microsoft Defender for Cloud Apps" hidden>MCAS</span>
+    </div>
+    <nav aria-label="Session">
+      <button class="quick" data-action="reconnect" title="Reconnect Teams (⇧⌘R)">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M20 10a8 8 0 1 0-1.4 6.8M20 4v6h-6"/>
+        </svg>
+        Reconnect
+      </button>
+      <button class="more" data-action="menu" title="Session options" aria-label="Session options" aria-haspopup="menu">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" class="dots">
+          <circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>
+        </svg>
+      </button>
+    </nav>
+  </header>
+
+  <main aria-live="polite" aria-atomic="true">
+    <img class="logo" src="/mark.svg" width="96" height="96" alt="">
+    <div class="notice">
+      <h1 id="title">Opening Teams</h1>
+      <p id="detail"></p>
+    </div>
+    <div class="loading" aria-hidden="true"></div>
+    <div class="actions">
+      <button id="secondary" hidden></button>
+      <button id="primary" hidden></button>
+    </div>
+  </main>
+</body>
+</html>

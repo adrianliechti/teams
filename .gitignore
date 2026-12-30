@@ -1,0 +1,11 @@
+/build/
+/dist/
+/.task/
+/teams
+.DS_Store
+/.env
+*.log
+*.p12
+*.pfx
+*.pem
+*.key

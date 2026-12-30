@@ -1,0 +1,100 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+dotenv: ['.env']
+
+vars:
+  APP_VERSION: '0.0.1'
+  OUT: build
+
+tasks:
+  setup:signing:
+    desc: Set up and pin the Teams launcher signing identity in Keychain
+    platforms: [darwin]
+    cmds:
+      - ./scripts/sign-macos.sh --setup
+
+  build:
+    desc: Build and sign Teams.app for macOS
+    platforms: [darwin]
+    preconditions:
+      - sh: test '{{.TARGET_OS | default OS}}' = darwin
+        msg: The launcher requires macOS and WebKit.
+    cmds:
+      - >-
+        go tool appbundle -name Teams -id com.adrianliechti.teams
+        -company "Adrian Liechti" -copyright "© Adrian Liechti"
+        -os darwin -arch "{{.TARGET_ARCH | default ARCH}}" -minos 26.0
+        -version "{{.APP_VERSION}}" -package . -out "{{.OUT}}"
+        -microphone "Use your microphone for Teams calls and meetings."
+        -camera "Use your camera for Teams video calls and meetings."
+      - ./scripts/sign-macos.sh "{{.OUT}}/Teams.app" "{{.SIGNING_MODE | default "development"}}"
+
+  run:
+    desc: Build and open Teams
+    platforms: [darwin]
+    cmds:
+      - task: build
+      - open "{{.OUT}}/Teams.app"
+
+  report:
+    desc: Summarize a local session log (task report -- path/to/session.log)
+    silent: true
+    cmds:
+      - go run ./cmd/session-report {{.CLI_ARGS}}
+
+  test:
+    desc: Run the launcher tests
+    cmds:
+      - go test ./...
+
+  test:live:
+    desc: Exercise WebKit with simulated pages and separate test profiles
+    platforms: [darwin]
+    cmds:
+      - go test -tags=teams_live -count=1 -timeout=180s .
+
+  test:entry:
+    desc: Check the public Microsoft sign-in page without entering credentials
+    platforms: [darwin]
+    env:
+      TEAMS_TEST_MICROSOFT: '1'
+    cmds:
+      - go test -tags=teams_live -run '^TestMicrosoftEntry$' -count=1 -timeout=90s .
+
+  test:quiet:
+    desc: Simulate a silent live connection in an isolated WebKit window for about nine minutes
+    platforms: [darwin]
+    env:
+      TEAMS_TEST_SILENCE: '1'
+    cmds:
+      - go test -tags=teams_live -run '^TestSilentUpdateLoss$' -count=1 -timeout=11m -v .
+
+  release:
+    aliases: ['release:app']
+    desc: Release the macOS app from the current Git tag or build locally with -- --snapshot
+    preconditions:
+      - sh: test "{{OS}}" = darwin
+        msg: Run on macOS to build Teams.app.
+    env:
+      TEAMS_SNAPSHOT_VERSION: '{{.APP_VERSION}}'
+    cmds:
+      - task: test
+      - |
+        {{if not .CLI_ARGS}}
+        if [ -z "${GITHUB_TOKEN:-}" ]; then
+          GITHUB_TOKEN=$(gh auth token --hostname github.com)
+          export GITHUB_TOKEN
+        fi
+        {{end}}
+        goreleaser release --clean -f .goreleaser.app.yml {{.CLI_ARGS}}
+      - task: release:check
+
+  release:check:
+    desc: Verify the packaged app and preview the Homebrew cask without publishing
+    platforms: [darwin]
+    cmds:
+      - |
+        version=$(plutil -extract version raw dist/app/metadata.json)
+        tag=$(plutil -extract tag raw dist/app/metadata.json)
+        DRY_RUN=1 ./scripts/publish-app.sh "$version" "$tag" "dist/app/teams-app_${version}_macOS_arm64.zip" > dist/app/teams-app.rb

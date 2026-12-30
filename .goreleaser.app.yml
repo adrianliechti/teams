@@ -1,0 +1,48 @@
+version: 2
+project_name: teams-app
+dist: dist/app
+
+# Keep the working app and local diagnostics out of the release build.
+before:
+  hooks:
+    - >-
+      env TEAMS_RELEASE_TAG={{ .Tag }}
+      task build TARGET_OS=darwin TARGET_ARCH=arm64 OUT=build/release
+      {{ if .IsSnapshot }}SIGNING_MODE=snapshot APP_VERSION={{ .Env.TEAMS_SNAPSHOT_VERSION }}
+      {{ else }}SIGNING_MODE=release APP_VERSION={{ .Major }}.{{ .Minor }}.{{ .Patch }}{{ end }}
+
+snapshot:
+  version_template: "{{ .Env.TEAMS_SNAPSHOT_VERSION }}-SNAPSHOT-{{ .ShortCommit }}"
+
+builds:
+  - id: app
+    skip: true
+
+archives:
+  - id: macos-app
+    meta: true
+    formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_macOS_arm64"
+    files:
+      - src: "build/release/Teams.app/**/*"
+        dst: "Teams.app/Contents"
+
+checksum:
+  name_template: "{{ .ProjectName }}_checksums.txt"
+  algorithm: sha256
+
+changelog:
+  disable: true
+
+publishers:
+  - name: desktop-packages
+    ids: [macos-app]
+    env:
+      - GITHUB_TOKEN={{ .Env.GITHUB_TOKEN }}
+    cmd: bash scripts/publish-app.sh {{ .Version }} {{ .Tag }} {{ .ArtifactPath }}
+
+release:
+  github:
+    owner: adrianliechti
+    name: teams
+  mode: append
