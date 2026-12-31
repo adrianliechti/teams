@@ -77,9 +77,11 @@ cask "teams-app" do
 
   app "Teams.app"
 
+  # Clear quarantine only after verifying the installed app against the pinned certificate.
   postflight_steps do
     run "/usr/bin/codesign",
         args: ["--verify", "--strict", '-R=$requirement', "{{appdir}}/Teams.app"]
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/Teams.app"]
   end
 
   uninstall quit: "$bundle_id"

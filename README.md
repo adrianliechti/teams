@@ -2,6 +2,18 @@
 
 A small launcher for [Teams for Web](https://teams.cloud.microsoft/) behind Microsoft Entra and Defender for Cloud Apps. The window has its own persistent WebKit profile, a connection indicator, and recovery controls. It works with the organization's normal sign-in, MFA and monitoring pages.
 
+## Install with Homebrew
+
+The cask requires macOS 26 or later on Apple silicon.
+
+Only install from this tap if you trust it. Teams Launcher is self-signed and Apple hasn't notarized it. The cask verifies the bundle identifier and pinned signing certificate before clearing quarantine on `Teams.app`. This skips [Gatekeeper's first-launch check](https://support.apple.com/en-us/102445) for that app.
+
+```sh
+brew install --cask adrianliechti/tap/teams-app
+```
+
+If macOS blocked an earlier Homebrew install, run `brew update` and then `brew reinstall --cask adrianliechti/tap/teams-app` to apply the updated checks.
+
 ## Build and open
 
 Use macOS 26 or later, the Xcode command line tools, Go 1.26 or later and [Task](https://taskfile.dev/). Go downloads the pinned [go-shell revision](https://github.com/adrianliechti/go-shell/commit/dcf0fdbcb89fbf78bf076c8aa5cf033f89d1c3da) with native window setup, hide-on-close support and the camera usage description.
@@ -93,7 +105,7 @@ This tests the app, builds into `build/release/Teams.app`, and writes a ZIP, SHA
 
 Only initial setup without a pin can create an identity. It uses OpenSSL 3 or later and prompts twice on the Mac for a new backup passphrase. It writes the encrypted backup and public certificate to the Desktop, or to `TEAMS_SIGNING_DIR` if set. Store the backup securely and keep its passphrase separate. Commit only the public fingerprint. Signing a build uses Keychain and requires no passphrase in Task, Git or the environment.
 
-The Teams Launcher identity is self-signed. The release process checks the bundle identifier and pinned signing certificate. It does not submit the app for [Apple notarization](https://developer.apple.com/developer-id/) or change [Gatekeeper](https://support.apple.com/en-us/102445) settings. macOS can block a downloaded build.
+Direct ZIP downloads skip the Homebrew checks. macOS may block them because the self-signed app lacks [Apple notarization](https://developer.apple.com/developer-id/).
 
 ### Tagged releases
 
@@ -106,4 +118,4 @@ task release -- --skip=publish,announce
 
 For publication, push the source and tag to `adrianliechti/teams`. Install the GitHub CLI and sign in to GitHub.com with write access to repository contents in both `adrianliechti/teams` and `adrianliechti/homebrew-tap`. Plain **`task release`** (alias `task release:app`) uses `GITHUB_TOKEN` if set and otherwise uses the active GitHub CLI login. It publishes the ZIP and checksums to GitHub. The two local checks above do not request credentials from the GitHub CLI.
 
-A [custom publisher](https://goreleaser.com/customization/publish/publishers/) verifies the archive and updates `Casks/teams-app.rb` in the tap. The cask verifies the installed app against the same certificate and preserves macOS quarantine.
+A [custom publisher](https://goreleaser.com/customization/publish/publishers/) verifies the archive and updates `Casks/teams-app.rb` in the tap. If the installed app fails the cask's signature check, installation stops before the cask clears quarantine.
