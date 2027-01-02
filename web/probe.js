@@ -36,16 +36,22 @@
         }, true);
     }
 
+    const text = node => (node.innerText || '').trim().replace(/\s+/g, ' ');
+    const has = (selector, value) => [...document.querySelectorAll(selector)].some(node =>
+        visible(node) && node.childElementCount <= 4 && text(node) === value);
+
+    // Defender answers a refused sign-in with HTTP 200 and a static page.
+    // Its title is the only stable marker, and it has no form to protect.
+    const defenderBlock = () => !document.querySelector('input:not([type="hidden"])') &&
+        has('h1,h2,h3,div,p,span,[role="heading"]', 'Access to Microsoft Teams is blocked');
+
     function defenderNotice(preselect) {
-        const text = node => (node.innerText || '').trim().replace(/\s+/g, ' ');
         const boxes = [...document.querySelectorAll('input[type="checkbox"]')].filter(visible);
         if (boxes.length !== 1) return false;
         const box = boxes[0];
         const label = 'Hide this notification for all apps for one week';
         const labels = [...box.labels, box.parentElement, box.nextElementSibling].filter(Boolean);
         if (!labels.some(node => text(node) === label) && box.getAttribute('aria-label') !== label) return false;
-        const has = (selector, value) => [...document.querySelectorAll(selector)].some(node =>
-            visible(node) && node.childElementCount <= 4 && text(node) === value);
         if (!has('h1,h2,h3,div,p,span,[role="heading"]', 'Access to Microsoft Teams is monitored') ||
             !has('a,button,span,div,[role="link"]', 'Continue to Microsoft Teams')) return false;
         if (preselect && !noticeHandled && !box.disabled) {
@@ -129,11 +135,12 @@
         const ready = !!(profile || (isTeams && find(app)));
         const signingIn = !isTeams || !!find('input[type="password"], #i0116, #idSIButton9') ||
             (!ready && !!find('input[type="email"]'));
+        const blocked = noticeHost && defenderBlock();
         const snapshot = {
             ...counts, online: navigator.onLine, ready,
-            busy: signingIn || !!find(call) || !!find(modal) || editing(),
+            busy: (signingIn && !blocked) || !!find(call) || !!find(modal) || editing(),
             presenceDown: presenceDown(profile),
-            hint: noticeHost && defenderNotice(preselect) ? 'notice' : hint(isTeams, signingIn)
+            hint: blocked ? 'restricted' : noticeHost && defenderNotice(preselect) ? 'notice' : hint(isTeams, signingIn)
         };
         counts = empty();
         return snapshot;

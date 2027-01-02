@@ -259,6 +259,60 @@ func TestDefenderPreference(t *testing.T) {
 	}
 }
 
+const blockPage = `
+	<div><h1>Access to Microsoft Teams is blocked</h1>
+	<p>Access to <strong>Microsoft Teams</strong> is blocked by your organization's security policy.</p></div>
+	<footer>Microsoft Defender for Cloud Apps <a href="#">Terms</a> <a href="#">Privacy</a></footer>`
+
+func TestDefenderBlockRecovery(t *testing.T) {
+	const access = "example.access.mcas.ms"
+	fixture(t, workHost, `<main role="main">Ready</main>`)
+	waitStatus(t, session.Running)
+	first := state(t)
+	start := time.Now()
+	testAction("redirect", access+"\n<!doctype html><body>"+blockPage+"</body>")
+	waitStatus(t, session.Restricted)
+	s := state(t)
+	if s.Busy || !s.Pending || s.Retried || s.Hidden || s.Layout != "banner" || s.Host != access {
+		t.Fatalf("block page not offered for recovery: %+v", s)
+	}
+	capture(t, "restricted")
+	until(t, 18*time.Second, "one fresh Teams page", func() bool {
+		s := state(t)
+		return s.Loads == first.Loads+1 && s.Retried && s.Status == session.Running && s.Host == workHost
+	})
+	if time.Since(start) < 9*time.Second {
+		t.Fatal("reopened without giving the user time to step in")
+	}
+}
+
+func TestDefenderBlockIsRespected(t *testing.T) {
+	const access = "example.access.mcas.ms"
+	// The organization refuses the first sign-in. Never retry that.
+	fixture(t, access, blockPage)
+	waitStatus(t, session.Restricted)
+	loads := state(t).Loads
+	capture(t, "restricted-final")
+	time.Sleep(14 * time.Second)
+	if s := state(t); s.Pending || s.Retried || s.Loads != loads || s.Status != session.Restricted {
+		t.Fatalf("retried a genuine block: %+v", s)
+	}
+	for _, tc := range []struct {
+		host, html string
+		status     session.Status
+	}{
+		{workHost, `<main role="main">Ready</main>` + blockPage, session.Running},
+		{"login.microsoftonline.com", blockPage, session.SigningIn},
+		{access, strings.ReplaceAll(blockPage, "Microsoft Teams", "another app"), session.SigningIn},
+		{access, blockPage + `<input type="password">`, session.SigningIn},
+		{access, `<div hidden>` + blockPage + `</div>`, session.SigningIn},
+		{access, monitoringNotice, session.Notice},
+	} {
+		fixture(t, tc.host, tc.html)
+		waitStatus(t, tc.status)
+	}
+}
+
 func TestSessionSignals(t *testing.T) {
 	for _, tc := range []struct {
 		name, html string
@@ -717,9 +771,9 @@ func TestRecoveryLayout(t *testing.T) {
 		testAction("timer", "1")
 	})
 	for _, status := range []session.Status{session.Quiet, session.Uncertain, session.Expired, session.Disconnected,
-		session.Untrusted, session.Stalled, session.Unresponsive, session.Blocked, session.Offline} {
+		session.Untrusted, session.Stalled, session.Unresponsive, session.Blocked, session.Restricted, session.Offline} {
 		result := testAction("ui", fmt.Sprintf(`(() => {
-			for (const flags of [{}, {busy:true}, {retried:true}, {manual:true}]) {
+			for (const flags of [{}, {busy:true}, {retried:true}, {manual:true}, {pending:true}]) {
 				window.render({status:%q, layout:'banner', host:'teams.cloud.microsoft.mcas.ms', proxy:true,
 					stoppedHost:'mcas-proxyweb.mcas.ms', ...flags});
 				const toolbar = document.querySelector('header');

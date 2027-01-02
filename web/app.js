@@ -60,6 +60,12 @@ function message(view) {
         case 'blocked':
             return ['error', 'Access restricted', 'Microsoft denied access',
                 'Check your organization’s requirements or use an approved browser.', 'browser'];
+        case 'restricted':
+            return ['warn', 'Access blocked', 'Defender blocked this sign-in',
+                view.pending ? paused || 'This can happen when your daily sign-in renews. Teams will reopen once.' :
+                    view.retried ? 'Still blocked after reopening. Sign in again, or ask your IT team.' :
+                        'Reconnect to check again. If it stays blocked, ask your IT team.',
+                view.retried ? 'reset' : 'reconnect', view.pending ? 'automatic' : view.retried ? 'reconnect' : 'browser'];
         case 'loop':
             return ['warn', 'Sign-in paused', 'Sign-in keeps redirecting',
                 'Try a clean sign-in for this launcher. If it keeps happening, use your organization’s approved browser.', 'reset', 'browser'];

@@ -4,7 +4,7 @@ version: '3'
 dotenv: ['.env']
 
 vars:
-  APP_VERSION: '0.0.1'
+  APP_VERSION: '0.0.2'
   OUT: build
 
 tasks:

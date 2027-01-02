@@ -151,6 +151,14 @@ char *testAction(const char *operation, const char *argument) {
             if ([op isEqual:@"fixture"]) {
                 test.fixture = arg;
                 [test openTeams:NO];
+            } else if ([op isEqual:@"redirect"]) {
+                // Replace the document in the same tab, as Teams does when
+                // it sends the whole page to sign-in. The argument is the
+                // host and the document, separated by a newline.
+                NSRange line = [arg rangeOfString:@"\n"];
+                NSString *address = [NSString stringWithFormat:@"https://%@/", [arg substringToIndex:line.location]];
+                [test.page loadSimulatedRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:address]]
+                    responseHTMLString:[arg substringFromIndex:NSMaxRange(line)]];
             } else if ([op isEqual:@"other-store"]) {
                 WKWebViewConfiguration *config = [WKWebViewConfiguration new];
                 config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;

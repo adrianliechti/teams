@@ -401,3 +401,104 @@ func TestDefenderNoticeOnlyOnDefender(t *testing.T) {
 		t.Error("Defender notice unprotected")
 	}
 }
+
+var refused = Sample{Online: true, Hint: "restricted"}
+
+// renewal follows the redirects seen when the daily sign-in expired.
+func renewal(m *Monitor, sec int) {
+	m.Navigate(at(sec), "login.microsoftonline.com", Identity, 200)
+	m.Navigate(at(sec), "example.access.mcas.ms", Defender, 200)
+}
+
+func TestBlockAfterRenewalReopensOnce(t *testing.T) {
+	m := active()
+	renewal(m, 86000)
+	v := m.Poll(at(86003), refused)
+	expect(t, v, Restricted, false)
+	if !v.Pending || v.Busy {
+		t.Fatalf("recovery not announced: %+v", v)
+	}
+	expect(t, m.Poll(at(86011), refused), Restricted, false)
+	v = m.Poll(at(86012), refused)
+	expect(t, v, Restricted, true)
+	if v.Pending || !v.Retried {
+		t.Fatalf("retry not spent: %+v", v)
+	}
+
+	// Defender refuses the fresh page too. Leave its answer on screen.
+	m.Start(at(86012), true)
+	renewal(m, 86014)
+	for _, sec := range []int{86016, 86040, 90000} {
+		if v := m.Poll(at(sec), refused); v.Auto || v.Pending || v.Status != Restricted {
+			t.Fatalf("retried a second time: %+v", v)
+		}
+	}
+}
+
+func TestReopenedPageNeedsHealthyTimeBeforeAnotherRetry(t *testing.T) {
+	m := active()
+	m.Start(at(100), true)
+	m.Navigate(at(101), "teams.cloud.microsoft.mcas.ms", Teams, 200)
+	tick := ready
+	tick.OK = 1
+	expect(t, m.Poll(at(103), tick), Running, false)
+	renewal(m, 110)
+	m.Poll(at(112), refused)
+	expect(t, m.Poll(at(200), refused), Restricted, false)
+
+	m.Navigate(at(210), "teams.cloud.microsoft.mcas.ms", Teams, 200)
+	m.Poll(at(212), tick)
+	m.Poll(at(340), tick)
+	renewal(m, 400)
+	m.Poll(at(402), refused)
+	expect(t, m.Poll(at(411), refused), Restricted, true)
+}
+
+func TestGenuineBlockIsNeverRetried(t *testing.T) {
+	m := &Monitor{}
+	m.Start(at(0), false)
+	renewal(m, 1)
+	for _, sec := range []int{3, 15, 60, 7200} {
+		if v := m.Poll(at(sec), refused); v.Auto || v.Pending || v.Retried || v.Status != Restricted {
+			t.Fatalf("retried a refused first sign-in: %+v", v)
+		}
+	}
+}
+
+func TestBlockRecoveryCanBeHeldBack(t *testing.T) {
+	m := active()
+	m.SetManual(true)
+	renewal(m, 50)
+	m.Poll(at(52), refused)
+	if v := m.Poll(at(500), refused); v.Auto || v.Pending || v.Retried {
+		t.Fatalf("ignored manual mode: %+v", v)
+	}
+
+	// A dialog or sign-in window stays open, then gets a full grace period.
+	m = active()
+	renewal(m, 50)
+	busy := refused
+	busy.Busy = true
+	expect(t, m.Poll(at(52), busy), Restricted, false)
+	expect(t, m.Poll(at(100), busy), Restricted, false)
+	expect(t, m.Poll(at(103), refused), Restricted, false)
+	expect(t, m.Poll(at(108), refused), Restricted, false)
+	expect(t, m.Poll(at(109), refused), Restricted, true)
+
+	m = active()
+	renewal(m, 50)
+	m.Poll(at(52), refused)
+	expect(t, m.Network(at(55), false), Offline, false)
+	expect(t, m.Poll(at(90), refused), Offline, false)
+	m.Network(at(100), true)
+	expect(t, m.Poll(at(101), refused), Restricted, false)
+	expect(t, m.Poll(at(110), refused), Restricted, true)
+}
+
+func TestBlockPageOnlyOnDefender(t *testing.T) {
+	m := active()
+	s := ready
+	s.Hint = "restricted"
+	expect(t, m.Poll(at(50), s), Running, false)
+	expect(t, m.Poll(at(90), s), Running, false)
+}

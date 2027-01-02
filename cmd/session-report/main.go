@@ -58,7 +58,7 @@ func parse(line string) (record, bool) {
 	switch r.status {
 	case session.Opening, session.SigningIn, session.Notice, session.Running,
 		session.Disconnected, session.Expired, session.Uncertain, session.Quiet,
-		session.Offline, session.Blocked, session.Loop, session.Unsupported,
+		session.Offline, session.Blocked, session.Restricted, session.Loop, session.Unsupported,
 		session.Stalled, session.Unresponsive, session.LoadFailed, session.Crashed,
 		session.Untrusted, session.Cleaning:
 	case "": // Early logs included an initial event before the first load.

@@ -32,6 +32,7 @@ const (
 	Quiet        Status = "quiet"
 	Offline      Status = "offline"
 	Blocked      Status = "blocked"
+	Restricted   Status = "restricted" // Defender's own block page, which a fresh page can clear
 	Loop         Status = "loop"
 	Unsupported  Status = "unsupported"
 	Stalled      Status = "stalled"
@@ -46,6 +47,7 @@ const (
 	// Give the client its own retry window, especially on wake or a VPN change.
 	settleTime      = 20 * time.Second
 	expiryGrace     = 9 * time.Second
+	restrictedGrace = 9 * time.Second
 	disconnectGrace = 24 * time.Second
 	evidenceWindow  = 45 * time.Second
 	healthyWindow   = 2 * time.Minute
@@ -65,7 +67,8 @@ type View struct {
 	Busy         bool   `json:"busy"`
 	Retried      bool   `json:"retried"`
 	Manual       bool   `json:"manual"`
-	Auto         bool   `json:"auto"` // a single request to replace a disconnected tab
+	Auto         bool   `json:"auto"`    // a single request to replace a disconnected tab
+	Pending      bool   `json:"pending"` // Teams will reopen once unless the user intervenes
 	LastResponse int64  `json:"lastResponse,omitempty"`
 	LastLive     int64  `json:"lastLive,omitempty"`
 }
@@ -85,6 +88,7 @@ type Monitor struct {
 	trips                             []trip
 	retried, offline, busy, manual    bool
 	stopped, browserOffline, loaded   bool
+	worked                            bool // Teams was ready in this tab, across navigations
 }
 
 type observation struct {
@@ -106,7 +110,8 @@ func (m *Monitor) View() View {
 		status = Offline
 	}
 	v := View{Status: status, Host: m.host, Proxy: Proxied(m.host),
-		Busy: m.busy, Retried: m.retried, Manual: m.manual}
+		Busy: m.busy, Retried: m.retried, Manual: m.manual,
+		Pending: status == Restricted && m.canReopen()}
 	if !m.lastResponse.IsZero() {
 		v.LastResponse = m.lastResponse.Unix()
 	}
@@ -114,6 +119,28 @@ func (m *Monitor) View() View {
 		v.LastLive = m.lastLive.Unix()
 	}
 	return v
+}
+
+// A block that replaces a working Teams page can follow the daily sign-in
+// renewal. Ask Defender again once. A first sign-in that is refused, or a
+// second refusal, is the organization's answer and stays on screen.
+func (m *Monitor) canReopen() bool { return m.worked && !m.retried && !m.manual }
+
+func (m *Monitor) restrict(now time.Time, busy bool) View {
+	// The block page has no form to protect. A popup or dialog still counts.
+	m.busy = busy
+	if m.suspect != Restricted || busy {
+		m.resetEvidence()
+		m.suspect, m.suspectSince = Restricted, now
+	}
+	m.status = Restricted
+	if busy || !m.canReopen() || now.Sub(m.suspectSince) < restrictedGrace {
+		return m.View()
+	}
+	m.retried = true
+	view := m.View()
+	view.Auto = true
+	return view
 }
 
 // Start begins a new tab. A user who explicitly reconnects has already made
@@ -349,6 +376,10 @@ func (m *Monitor) Poll(now time.Time, s Sample) View {
 			m.status = Notice
 			return m.View()
 		}
+	case "restricted":
+		if m.site == Defender {
+			return m.restrict(now, s.Busy)
+		}
 	case "sign-in":
 		m.resetEvidence()
 		m.status = SigningIn
@@ -382,7 +413,7 @@ func (m *Monitor) Poll(now time.Time, s Sample) View {
 	case s.Ready || m.loaded:
 		// Teams can hide its app bar while idle or in a dialog. Once
 		// loaded, missing controls alone don't indicate a stalled page.
-		m.loaded = true
+		m.loaded, m.worked = true, true
 		m.suspect = ""
 		m.status = Running
 		if !s.Ready {
